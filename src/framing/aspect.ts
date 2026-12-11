@@ -1,5 +1,6 @@
 import type { AspectId, MotionSettings } from '../types';
 import { poseAt } from '../camera/tracks';
+import { reachRatio } from '../render/math';
 
 export const ASPECTS: Record<AspectId, { w: number; h: number; slug: string; label: string }> = {
   '9:16': { w: 1080, h: 1920, slug: '9x16', label: 'Story / Reel 9:16' },
@@ -29,14 +30,19 @@ export function coverCrop(
   return { sx, sy, sw, sh };
 }
 
-/** Extra scale (≥ 1) so the camera move never shows past the photo's edges. */
-export function overscanFor(m: MotionSettings, depthIntensity: number): number {
-  let pan = 0, rot = 0, pull = 0;
-  for (let i = 0; i <= 60; i++) {
-    const p = poseAt(m, i / 60);
-    pan = Math.max(pan, Math.abs(p.x), Math.abs(p.y));
-    rot = Math.max(rot, Math.abs(p.yaw), Math.abs(p.pitch));
-    pull = Math.max(pull, -p.dolly);
+/**
+ * Smallest extra zoom (≥ 1) so no pose of the move shows past the photo's edges, assuming the crop
+ * touches the photo's edge (the conservative case). aspect = frame width / height.
+ */
+export function overscanFor(m: MotionSettings, aspect: number): number {
+  const poses = Array.from({ length: 121 }, (_, i) => poseAt(m, i / 120));
+  // 1% margin covers poses between samples.
+  const fits = (o: number) => poses.every(p => reachRatio(p, m.focusDepth, m.depthIntensity, aspect, o) <= 0.99);
+  if (poses.every(p => reachRatio(p, m.focusDepth, m.depthIntensity, aspect, 1) <= 1 + 1e-9)) return 1;
+  let lo = 1, hi = 4;
+  for (let i = 0; i < 30; i++) {
+    const mid = (lo + hi) / 2;
+    if (fits(mid)) hi = mid; else lo = mid;
   }
-  return 1 + pan + rot * 1.5 * depthIntensity + pull;
+  return hi;
 }

@@ -1,5 +1,7 @@
 import { ASPECTS, coverCrop, overscanFor } from '../src/framing/aspect';
-import { DEFAULT_MOTION } from '../src/camera/tracks';
+import { DEFAULT_MOTION, poseAt } from '../src/camera/tracks';
+import { reachRatio } from '../src/render/math';
+import type { MotionSettings, PresetId } from '../src/types';
 
 test('ASPECTS sizes', () => {
   expect(ASPECTS['9:16']).toMatchObject({ w: 1080, h: 1920, slug: '9x16' });
@@ -24,9 +26,19 @@ test('coverCrop clamps pan beyond range', () => {
 });
 test('coverCrop zoom shrinks the source rect', () => expect(coverCrop(4000, 3000, 1080, 1080, { x: 0, y: 0 }, 2).sw).toBeCloseTo(1500));
 test('overscan is 1 for zero strength', () => expect(overscanFor({ ...DEFAULT_MOTION, strength: 0 }, 1)).toBeCloseTo(1));
-test('overscan covers max pan', () => {
-  const m = { ...DEFAULT_MOTION, preset: 'panRight' as const, strength: 1, loop: 'off' as const };
-  expect(overscanFor(m, 1)).toBeGreaterThanOrEqual(1 + 0.15);
+test('rest pose reach is exactly the frame', () => expect(reachRatio({ x: 0, y: 0, dolly: 0, yaw: 0, pitch: 0 }, 0.5, 0.6, 9 / 16, 1)).toBeCloseTo(1));
+const presets: PresetId[] = ['pushIn', 'pullOut', 'panLeft', 'panRight', 'panUp', 'panDown', 'orbit', 'wiggle'];
+for (const aspect of [9 / 16, 16 / 9]) for (const focusDepth of [0, 0.5, 1]) {
+  test(`no preset at full strength reaches past the photo (aspect ${aspect.toFixed(2)}, focus ${focusDepth})`, () => {
+    for (const preset of presets) {
+      const m: MotionSettings = { ...DEFAULT_MOTION, preset, strength: 1, focusDepth, depthIntensity: 1 };
+      const o = overscanFor(m, aspect);
+      for (let i = 0; i <= 40; i++) expect(reachRatio(poseAt(m, i / 40), focusDepth, 1, aspect, o)).toBeLessThanOrEqual(1 + 1e-6);
+    }
+  });
+}
+test('overscan stays modest at default settings', () => {
+  for (const preset of presets) expect(overscanFor({ ...DEFAULT_MOTION, preset, strength: 0.5 }, 9 / 16)).toBeLessThan(1.35);
 });
 test('overscan grows with orbit strength', () =>
   expect(overscanFor({ ...DEFAULT_MOTION, preset: 'orbit', strength: 1 }, 1)).toBeGreaterThan(overscanFor({ ...DEFAULT_MOTION, preset: 'orbit', strength: 0.3 }, 1)));

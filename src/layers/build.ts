@@ -3,6 +3,9 @@ import { splitLayers } from './split';
 import { dilateMask, extendDepth } from './maskOps';
 import { inpaintImage } from './inpaint';
 
+/** Pixels beyond the nearer layers' mask that still get replaced (removes the subject's colour fringe). */
+const FRINGE = 3;
+
 export type Progress = (p: { stage: string; fraction: number }) => void;
 
 /** Split into depth layers; fill what nearer layers hide in each farther layer (image and depth). Back to front. */
@@ -24,7 +27,16 @@ export async function buildLayerSet(image: ImageData, depth: DepthMap, opts: Spl
     const hole = dilateMask(covered, w, h, radius);
     const sub: Progress = p => onProgress({ stage: p.stage, fraction: (k + p.fraction) / (alphas.length - 1) });
     const filled = await inpaintImage(image, hole, sub);
-    layers.push({ image: filled, alpha: alphas[k], depth: extendDepth(depth, hole) });
+    // The model sees a wide hole (no subject-coloured fringe as context), but only pixels under the
+    // nearer layers plus a thin fringe are replaced, so what's visible at rest stays the original photo.
+    const write = dilateMask(covered, w, h, FRINGE);
+    for (let i = 0; i < write.length; i++) {
+      if (write[i]) continue;
+      filled.data[i * 4] = image.data[i * 4];
+      filled.data[i * 4 + 1] = image.data[i * 4 + 1];
+      filled.data[i * 4 + 2] = image.data[i * 4 + 2];
+    }
+    layers.push({ image: filled, alpha: alphas[k], depth: extendDepth(depth, write) });
   }
   return { width: w, height: h, layers };
 }

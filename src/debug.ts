@@ -2,6 +2,10 @@
 import { estimateDepth, depthConfig } from './depth/estimate';
 import { splitLayers } from './layers/split';
 import { buildLayerSet } from './layers/build';
+import { ParallaxRenderer } from './render/renderer';
+import { poseAt, DEFAULT_MOTION } from './camera/tracks';
+import { overscanFor, ASPECTS } from './framing/aspect';
+import type { AspectId, PresetId } from './types';
 import { chooseWorkingSize, detectEnv } from './platform/capabilities';
 import type { DepthMap } from './types';
 
@@ -43,6 +47,42 @@ async function main() {
     const lc = document.createElement('canvas'); lc.width = w; lc.height = h;
     lc.getContext('2d')!.putImageData(l.image, 0, 0); out.append(lc);
   }
-  (window as unknown as { __done: boolean }).__done = true;
+  const aspect = (q.get('aspect') ?? '9:16') as AspectId;
+  const motion = { ...DEFAULT_MOTION, preset: (q.get('preset') ?? 'pushIn') as PresetId, strength: Number(q.get('strength') ?? 1), loop: 'pingpong' as const, durationSec: 4 };
+  const pc = document.createElement('canvas');
+  pc.style.cssText = 'position:fixed;right:8px;top:8px;max-height:90vh;max-width:none;border:1px solid #555';
+  document.body.append(pc);
+  const r = new ParallaxRenderer(pc);
+  r.setLayers(ls);
+  const { w: ow, h: oh } = ASPECTS[aspect];
+  r.setFraming(ow / 2, oh / 2, { pan: { x: 0, y: 0 }, zoom: 1 }, overscanFor(motion, ow / oh));
+  const dbg = window as unknown as { __done: boolean; __at: (t: number) => void };
+  dbg.__at = (t: number) => { r.setPose(poseAt(motion, t), motion.focusDepth, motion.depthIntensity); r.render(); };
+  (dbg as unknown as { __grid: (ts: number[]) => void }).__grid = (ts: number[]) => {
+    document.getElementById('ov')?.remove();
+    const ov = document.createElement('div'); ov.id = 'ov';
+    ov.style.cssText = 'position:fixed;inset:0;background:#000;display:flex;gap:4px;z-index:9';
+    for (const t of ts) {
+      dbg.__at(t);
+      const c = document.createElement('canvas'); c.width = pc.width; c.height = pc.height;
+      c.getContext('2d')!.drawImage(pc, 0, 0); c.style.cssText = 'height:100%;max-width:none;margin:0';
+      ov.append(c);
+    }
+    document.body.append(ov);
+  };
+  (dbg as unknown as { __shot: (t: number, name: string) => Promise<void> }).__shot = async (t: number, name: string) => {
+    dbg.__at(t);
+    const cc = document.createElement('canvas'); cc.width = pc.width; cc.height = pc.height;
+    cc.getContext('2d')!.drawImage(pc, 0, 0);
+    const blob = await new Promise<Blob>(r => cc.toBlob(b => r(b!), 'image/png'));
+    await fetch(`/__shot?name=${encodeURIComponent(name)}`, { method: 'POST', body: blob });
+  };
+  if (q.has('grid')) { (dbg as unknown as { __grid: (ts: number[]) => void }).__grid(q.get('grid')!.split(',').map(Number)); dbg.__done = true; return; }
+  if (!q.has('still')) {
+    const t0 = performance.now();
+    const tick = () => { dbg.__at(((performance.now() - t0) / 1000 / motion.durationSec) % 1); requestAnimationFrame(tick); };
+    tick();
+  } else dbg.__at(Number(q.get('t') ?? 0));
+  dbg.__done = true;
 }
 main().catch(e => { log('ERROR ' + (e?.stack ?? e)); (window as unknown as { __done: boolean }).__done = true; });

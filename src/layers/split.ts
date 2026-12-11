@@ -1,4 +1,5 @@
 import type { DepthMap, SplitOptions } from '../types';
+import { boxBlur } from './maskOps';
 
 const BINS = 256;
 
@@ -103,21 +104,6 @@ function fixedThresholds(d: Float32Array, count: 2 | 3, splitDepth: number | nul
 function smoothstep(e0: number, e1: number, x: number): number {
   const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
   return t * t * (3 - 2 * t);
-}
-
-function boxBlur(a: Float32Array, w: number, h: number, r: number): Float32Array {
-  const tmp = new Float32Array(a.length), out = new Float32Array(a.length);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    let s = 0, k = 0;
-    for (let i = Math.max(0, x - r); i <= Math.min(w - 1, x + r); i++) { s += a[y * w + i]; k++; }
-    tmp[y * w + x] = s / k;
-  }
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    let s = 0, k = 0;
-    for (let j = Math.max(0, y - r); j <= Math.min(h - 1, y + r); j++) { s += tmp[j * w + x]; k++; }
-    out[y * w + x] = s / k;
-  }
-  return out;
 }
 
 /** Split a depth map into back-to-front layers. alphas[0] is all 1; nearer layers get soft masks. */

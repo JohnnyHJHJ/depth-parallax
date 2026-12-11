@@ -64,3 +64,19 @@ export function extendDepth(depth: DepthMap, hole: Uint8Array): DepthMap {
   }
   return { width: w, height: h, data };
 }
+
+/** Separable box blur of a float field (edges average over the in-bounds window). */
+export function boxBlur(a: ArrayLike<number>, w: number, h: number, r: number): Float32Array {
+  const tmp = new Float32Array(a.length), out = new Float32Array(a.length);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let s = 0, k = 0;
+    for (let i = Math.max(0, x - r); i <= Math.min(w - 1, x + r); i++) { s += a[y * w + i]; k++; }
+    tmp[y * w + x] = s / k;
+  }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let s = 0, k = 0;
+    for (let j = Math.max(0, y - r); j <= Math.min(h - 1, y + r); j++) { s += tmp[j * w + x]; k++; }
+    out[y * w + x] = s / k;
+  }
+  return out;
+}

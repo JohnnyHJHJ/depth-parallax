@@ -32,3 +32,11 @@ test('extendDepth does not mutate input', () => {
   extendDepth(d, Uint8Array.from([0, 1, 0]));
   expect(d.data[1]).toBeCloseTo(0.9);
 });
+
+import { boxBlur } from '../src/layers/maskOps';
+test('boxBlur keeps constant fields and averages a step', () => {
+  expect(Array.from(boxBlur(new Float32Array(9).fill(0.5), 3, 3, 1))).toEqual(Array(9).fill(0.5));
+  const b = boxBlur(Float32Array.from([0, 0, 1, 1]), 4, 1, 1);
+  expect(b[1]).toBeCloseTo(1 / 3);
+  expect(b[2]).toBeCloseTo(2 / 3);
+});
