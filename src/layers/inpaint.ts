@@ -1,7 +1,7 @@
 import type * as Ort from 'onnxruntime-web';
 import { withFallback } from '../platform/fallback';
 
-const MODEL_URL = '/models/migan.onnx';
+const MODEL_URL = `${import.meta.env.BASE_URL}models/migan.onnx`;
 const CACHE = 'depth-parallax-models-v1';
 
 /** MI-GAN pipeline v2 mask convention: 255 = keep, 0 = fill. */

@@ -8,6 +8,7 @@ export const DEFAULT_MOTION: MotionSettings = {
   preset: 'pushIn',
   strength: 0.5,
   durationSec: 6,
+  speed: 1,
   easing: 'smooth',
   loop: 'pingpong',
   start: ZERO_POSE,
@@ -54,7 +55,13 @@ function oneWayProgress(m: MotionSettings, t: number): number {
 }
 
 /** Camera pose at t (0..1 of the whole clip). */
+/** Pose at clip time t (0..1). Speed n plays the whole move n times within the clip. */
 export function poseAt(m: MotionSettings, t: number): CameraPose {
+  const n = Math.max(1, Math.round(m.speed ?? 1));
+  return poseOnce(m, n === 1 || t >= 1 ? t : (t * n) % 1);
+}
+
+function poseOnce(m: MotionSettings, t: number): CameraPose {
   if (m.mode === 'startEnd') return lerpPose(m.start, m.end, oneWayProgress(m, t));
 
   const s = m.strength;

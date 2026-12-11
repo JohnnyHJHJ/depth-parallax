@@ -29,6 +29,8 @@ function devShots(): Plugin {
 }
 
 export default defineConfig({
+  // GitHub Pages serves the site from /<repo>/; set BASE_PATH for that build.
+  base: process.env.BASE_PATH ?? '/',
   plugins: [devShots()],
   resolve: { alias: { 'tf-ort-dist': tfOrtDist } },
   test: { globals: true, environment: 'node', include: ['tests/**/*.test.ts'] },

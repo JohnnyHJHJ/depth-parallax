@@ -38,3 +38,27 @@ test('easing applied to one-way moves', () => {
   const s = m({ preset: 'panRight', strength: 1, loop: 'off', easing: 'easeInOut' });
   expect(poseAt(s, 0.25).x).toBeLessThan(0.15 * 0.25);
 });
+
+describe('speed', () => {
+  const base = { ...DEFAULT_MOTION, preset: 'panRight' as const, strength: 1, loop: 'pingpong' as const };
+  test('2x plays the move twice in the same clip', () => {
+    const fast = { ...base, speed: 2 };
+    for (const t of [0.1, 0.25, 0.4]) {
+      const want = poseAt(base, t * 2);
+      for (const got of [poseAt(fast, t), poseAt(fast, t + 0.5)])
+        for (const k of ['x', 'y', 'dolly', 'yaw', 'pitch'] as const) expect(got[k]).toBeCloseTo(want[k], 9);
+    }
+  });
+  test('closed paths still end where they start at any speed', () => {
+    for (const preset of ['orbit', 'wiggle'] as const) for (const speed of [1, 2, 3, 4]) {
+      const m = { ...base, preset, speed };
+      const a = poseAt(m, 0), b = poseAt(m, 1);
+      for (const k of ['x', 'y', 'dolly', 'yaw', 'pitch'] as const) expect(b[k]).toBeCloseTo(a[k]);
+    }
+  });
+  test('one-way move still ends at its end pose', () => {
+    const m = { ...base, loop: 'off' as const, speed: 3 };
+    expect(poseAt(m, 1)).toEqual(poseAt({ ...m, speed: 1 }, 1));
+  });
+  test('default speed is 1', () => expect(DEFAULT_MOTION.speed).toBe(1));
+});

@@ -81,22 +81,39 @@ async function openFile(file: File) {
   }
 }
 
+// Finished clips: desktops download straight away; touch devices get a Save or share button,
+// because iPad Safari needs a tap to open the share sheet (Save Video puts it in Photos).
+const ready = document.getElementById('ready')!;
+const readyShare = document.getElementById('ready-share') as HTMLButtonElement;
+const readyDownload = document.getElementById('ready-download') as HTMLAnchorElement;
+let readyFile: File | undefined;
+function showReady(file: File) {
+  if (readyDownload.href) URL.revokeObjectURL(readyDownload.href);
+  readyFile = file;
+  readyDownload.href = URL.createObjectURL(file);
+  readyDownload.download = file.name;
+  readyShare.hidden = !navigator.canShare?.({ files: [file] });
+  ready.hidden = false;
+  if (!matchMedia('(pointer: coarse)').matches) readyDownload.click();
+}
+readyShare.addEventListener('click', () => {
+  if (readyFile) navigator.share({ files: [readyFile] }).catch(() => { /* closed the share sheet */ });
+});
+document.getElementById('ready-close')!.addEventListener('click', () => { ready.hidden = true; });
+
 async function runExport() {
   const s = store.get();
   if (!s.layers || !s.file) return;
   exportAbort = new AbortController();
+  ready.hidden = true;
   store.set({ exporting: 0, playing: s.playing });
   try {
     const blob = await exportMp4({
       layers: s.layers, framing: s.framing, motion: s.motion, aspect: s.aspect, fps: s.fps,
       onProgress: f => store.set({ exporting: f }), signal: exportAbort.signal,
     });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = exportFilename(s.file.name, s.motion, s.aspect);
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
     store.set({ exporting: undefined });
+    showReady(new File([blob], exportFilename(s.file.name, s.motion, s.aspect), { type: 'video/mp4' }));
   } catch (e) {
     const cancelled = e instanceof DOMException && e.name === 'AbortError';
     store.set({ exporting: undefined, error: cancelled ? undefined : `Export failed: ${message(e)}` });
@@ -127,3 +144,8 @@ void checkExport(store.get());
 
 // Dev hook for automated checks.
 if (import.meta.env.DEV) (window as unknown as { __app: unknown }).__app = { store, openFile };
+
+// Installable app: offline shell (production only, so dev reloads stay fresh).
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => { /* still works online */ });
+}

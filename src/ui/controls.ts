@@ -75,6 +75,8 @@ export function buildControls(panel: HTMLElement, store: Store, actions: { pickD
   const startEndBox = el('div', {}, editSeg, el('p', { cls: 'note', textContent: 'Drag the preview to place the camera, pinch or scroll to move closer. Shift-drag or the Orbit switch turns it.' }), el('div', { cls: 'row' }, resetBtn));
   const strength = slider('Strength', 0, 1, 0.01, pct, v => motion({ strength: v }));
   const duration = slider('Duration', 3, 15, 0.5, v => `${v} s`, v => motion({ durationSec: v }));
+  const speed = slider('Speed', 1, 4, 1, v => `${v}×`, v => motion({ speed: v }));
+  const speedNote = el('p', { cls: 'note' });
   const easeSeg = el('div', { cls: 'seg' });
   const setEase = segmented(easeSeg, [{ value: 'linear', label: 'Linear' }, { value: 'easeInOut', label: 'Ease' }, { value: 'smooth', label: 'Smooth' }] as Opt<EasingKind>[], e => motion({ easing: e }), 'Easing');
   const loopSeg = el('div', { cls: 'seg' });
@@ -82,7 +84,7 @@ export function buildControls(panel: HTMLElement, store: Store, actions: { pickD
   const loopNote = el('p', { cls: 'note', textContent: 'Orbit and Wiggle always loop seamlessly.' });
   panel.append(el('section', { cls: 'group' },
     el('h2', { textContent: 'Camera move' }), modeSeg, el('div', { cls: 'row' }), presetSeg, startEndBox,
-    strength.row, duration.row,
+    strength.row, duration.row, speed.row, speedNote,
     el('div', { cls: 'row' }, el('span', { cls: 'name', textContent: 'Easing' }), easeSeg),
     el('div', { cls: 'row' }, el('span', { cls: 'name', textContent: 'Loop' }), loopSeg), loopNote));
 
@@ -129,6 +131,8 @@ export function buildControls(panel: HTMLElement, store: Store, actions: { pickD
     strength.row.hidden = startEnd;
     strength.set(m.strength);
     duration.set(m.durationSec);
+    speed.set(m.speed);
+    speedNote.textContent = m.speed > 1 ? `Plays the move ${m.speed} times in ${m.durationSec} s, so it still loops cleanly.` : 'Faster speeds repeat the move within the same clip.';
     setEase(m.easing);
     const closed = !startEnd && isClosedPath(m.preset);
     setLoop(m.loop, () => closed);

@@ -50,6 +50,9 @@ button, input, select { font: inherit; color: inherit; }
 .status-fill { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--paper); width: 0; transition: width 0.2s linear; }
 .banner { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: #3a2230; border-bottom: 1px solid var(--peak); font-size: 14px; }
 .banner span { flex: 1; }
+.ready { display: flex; align-items: center; gap: 12px; padding: 8px 16px; background: var(--slate); border-bottom: 1px solid var(--rule); font-size: 14px; }
+.ready span { flex: 1; }
+.ready a.btn { text-decoration: none; }
 
 /* Layout: preview beside the panel on landscape screens, above it on portrait ones */
 .app { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 340px; }

@@ -12,6 +12,7 @@ export interface MotionSettings {
   preset: PresetId;
   strength: number;        // 0..1, preset mode only
   durationSec: number;     // 3..15
+  speed: number;           // whole plays of the move per clip, 1..4
   easing: EasingKind;
   loop: LoopMode;          // ignored for closed paths
   start: CameraPose;       // startEnd mode
