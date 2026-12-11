@@ -1,4 +1,5 @@
 import type * as Ort from 'onnxruntime-web';
+import { withFallback } from '../platform/fallback';
 
 const MODEL_URL = '/models/migan.onnx';
 const CACHE = 'depth-parallax-models-v1';
@@ -67,9 +68,14 @@ export async function inpaintImage(
     img[i] = data[i * 4]; img[n + i] = data[i * 4 + 1]; img[2 * n + i] = data[i * 4 + 2];
     mask[i] = hole[i] ? MASK_HOLE : MASK_KEEP;
   }
-  const out = await session.run({
+  const feeds = {
     image: new ort.Tensor('uint8', img, [1, 3, h, w]),
     mask: new ort.Tensor('uint8', mask, [1, 1, h, w]),
+  };
+  // A WebGPU session can still fail at run time: rebuild on WASM and retry once.
+  const out = await withFallback(() => session.run(feeds), async () => {
+    sessionPromise = ort.InferenceSession.create(await fetchModel(), { executionProviders: ['wasm'] });
+    return (await sessionPromise).run(feeds);
   });
   const res = out.result.data as Uint8Array;
   const result = new ImageData(new Uint8ClampedArray(data), w, h);

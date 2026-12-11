@@ -1,5 +1,6 @@
 import type { DepthMap } from '../types';
-import { hasWebGPU } from '../platform/capabilities';
+import { hasWebGPU, webgpuHasF16 } from '../platform/capabilities';
+import { withFallback } from '../platform/fallback';
 import { resampleGrid } from './resample';
 // Self-hosted runtime files, so Transformers.js never fetches code from a CDN.
 import ortWasm from 'tf-ort-dist/ort-wasm-simd-threaded.asyncify.wasm?url';
@@ -14,27 +15,30 @@ let pipePromise: Promise<DepthPipe> | undefined;
 /** Overridable for debugging (?wasm forces the WASM backend). */
 export const depthConfig = { forceWasm: false };
 
-async function getPipe(onProgress: Progress): Promise<DepthPipe> {
-  pipePromise ??= (async () => {
-    const { pipeline, env } = await import('@huggingface/transformers');
-    const onnx = env.backends.onnx as { wasm?: { wasmPaths?: unknown } };
-    // Production only: the dev server rewrites the .mjs glue, which breaks loading it from a URL.
-    if (import.meta.env.PROD && onnx.wasm) onnx.wasm.wasmPaths = { wasm: ortWasm, mjs: ortMjs };
-    const gpu = !depthConfig.forceWasm && (await hasWebGPU());
-    const files = new Map<string, { loaded: number; total: number }>();
-    const pipe = await pipeline('depth-estimation', MODEL_ID, {
-      device: gpu ? 'webgpu' : 'wasm',
-      dtype: gpu ? 'fp16' : 'q8',
-      progress_callback: (info: { status: string; file?: string; loaded?: number; total?: number }) => {
-        if (info.status !== 'progress' || !info.file || !info.total) return;
-        files.set(info.file, { loaded: info.loaded ?? 0, total: info.total });
-        let l = 0, t = 0;
-        for (const f of files.values()) { l += f.loaded; t += f.total; }
-        onProgress({ stage: 'Downloading depth model', fraction: t ? l / t : 0 });
-      },
-    });
-    return pipe as unknown as DepthPipe;
-  })();
+async function createPipe(device: 'webgpu' | 'wasm', onProgress: Progress): Promise<DepthPipe> {
+  const { pipeline, env } = await import('@huggingface/transformers');
+  const onnx = env.backends.onnx as { wasm?: { wasmPaths?: unknown } };
+  // Production only: the dev server rewrites the .mjs glue, which breaks loading it from a URL.
+  if (import.meta.env.PROD && onnx.wasm) onnx.wasm.wasmPaths = { wasm: ortWasm, mjs: ortMjs };
+  const dtype = device === 'wasm' ? 'q8' : (await webgpuHasF16()) ? 'fp16' : 'fp32';
+  const files = new Map<string, { loaded: number; total: number }>();
+  const pipe = await pipeline('depth-estimation', MODEL_ID, {
+    device,
+    dtype,
+    progress_callback: (info: { status: string; file?: string; loaded?: number; total?: number }) => {
+      if (info.status !== 'progress' || !info.file || !info.total) return;
+      files.set(info.file, { loaded: info.loaded ?? 0, total: info.total });
+      let l = 0, t = 0;
+      for (const f of files.values()) { l += f.loaded; t += f.total; }
+      onProgress({ stage: 'Downloading depth model', fraction: t ? l / t : 0 });
+    },
+  });
+  return pipe as unknown as DepthPipe;
+}
+
+async function getPipe(onProgress: Progress, device?: 'webgpu' | 'wasm'): Promise<DepthPipe> {
+  if (device) pipePromise = createPipe(device, onProgress);
+  pipePromise ??= (async () => createPipe(!depthConfig.forceWasm && (await hasWebGPU()) ? 'webgpu' : 'wasm', onProgress))();
   try {
     return await pipePromise;
   } catch (e) {
@@ -45,7 +49,6 @@ async function getPipe(onProgress: Progress): Promise<DepthPipe> {
 
 /** Estimate a normalized depth map (0 = far, 1 = near) at the bitmap's size. */
 export async function estimateDepth(bitmap: ImageBitmap, onProgress: Progress): Promise<DepthMap> {
-  const pipe = await getPipe(onProgress);
   onProgress({ stage: 'Estimating depth', fraction: 0 });
   const { RawImage } = await import('@huggingface/transformers');
   const c = new OffscreenCanvas(bitmap.width, bitmap.height);
@@ -53,7 +56,11 @@ export async function estimateDepth(bitmap: ImageBitmap, onProgress: Progress): 
   ctx.drawImage(bitmap, 0, 0);
   const px = ctx.getImageData(0, 0, bitmap.width, bitmap.height).data;
   const img = new RawImage(px, bitmap.width, bitmap.height, 4);
-  const { predicted_depth } = await pipe(img);
+  // WebGPU can fail at creation or on first run on some adapters: retry on WASM.
+  const { predicted_depth } = await withFallback(
+    async () => (await getPipe(onProgress))(img),
+    async () => (await getPipe(onProgress, 'wasm'))(img),
+  );
   const dims = predicted_depth.dims;
   const mh = dims[dims.length - 2], mw = dims[dims.length - 1];
   const raw = predicted_depth.data;

@@ -52,6 +52,8 @@ export async function exportMp4(opts: ExportOptions): Promise<Blob> {
       // Back-pressure keeps memory flat on tablets.
       if (encoder.encodeQueueSize > 8) await encoder.flush();
       opts.onProgress((i + 1) / times.length);
+      // Yield now and then so progress paints and Cancel stays clickable even when the encoder keeps up.
+      if (i % 10 === 9) await new Promise(r => setTimeout(r, 0));
     }
     await encoder.flush();
     if (failure) throw failure;

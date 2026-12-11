@@ -44,3 +44,22 @@ test('overscan grows with orbit strength', () =>
   expect(overscanFor({ ...DEFAULT_MOTION, preset: 'orbit', strength: 1 }, 1)).toBeGreaterThan(overscanFor({ ...DEFAULT_MOTION, preset: 'orbit', strength: 0.3 }, 1)));
 test('overscan covers pull out', () =>
   expect(overscanFor({ ...DEFAULT_MOTION, preset: 'pullOut', strength: 1 }, 1)).toBeGreaterThanOrEqual(1.25));
+
+import { withinOverscanBudget, MAX_EDIT_OVERSCAN } from '../src/framing/aspect';
+import { ZERO_POSE } from '../src/camera/tracks';
+const se = (end: Partial<MotionSettings['end']>, focusDepth = 0.5): MotionSettings =>
+  ({ ...DEFAULT_MOTION, mode: 'startEnd', start: ZERO_POSE, end: { ...ZERO_POSE, ...end }, focusDepth, depthIntensity: 1 });
+test('start & end moves within limits fit the zoom budget', () => {
+  expect(withinOverscanBudget(se({ x: 0.05, dolly: 0.1 }), 9 / 16)).toBe(true);
+});
+test('extreme start & end moves exceed the zoom budget', () => {
+  expect(withinOverscanBudget(se({ x: 0.3, yaw: 0.25, dolly: -0.3 }, 1), 9 / 16)).toBe(false);
+});
+test('budget means no reveal at that zoom', () => {
+  const m = se({ x: 0.1, y: -0.05, yaw: 0.05 }, 0);
+  if (withinOverscanBudget(m, 9 / 16)) {
+    const o = overscanFor(m, 9 / 16);
+    expect(o).toBeLessThanOrEqual(MAX_EDIT_OVERSCAN);
+    for (let i = 0; i <= 40; i++) expect(reachRatio(poseAt(m, i / 40), 0, 1, 9 / 16, o)).toBeLessThanOrEqual(1 + 1e-6);
+  }
+});

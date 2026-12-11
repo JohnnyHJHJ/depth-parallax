@@ -1,5 +1,6 @@
 import './ui/styles.css';
-import { createStore, initialState, needsDepth, needsRelayer, type AppState } from './state';
+import { createStore, initialState, type AppState } from './state';
+import { createPipeline } from './pipeline';
 import { buildControls } from './ui/controls';
 import { createPreview } from './ui/preview';
 import { bindStatus } from './ui/progress';
@@ -28,40 +29,20 @@ const exportBtn = document.getElementById('export-btn') as HTMLButtonElement;
 const empty = document.getElementById('empty')!;
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
-const progress = (p: { stage: string; fraction: number }) => store.set({ busy: p });
 
-// Each pipeline run gets a ticket; results from superseded runs are dropped.
-let ticket = 0;
-
-async function runDepth(s: AppState) {
-  const my = ++ticket;
-  if (!s.file) return;
-  try {
-    const { width: w, height: h } = s.file.bitmap;
-    const depth: DepthMap = s.userDepth
-      ? await loadUserDepth(s.userDepth, w, h, s.userDepthInvert)
-      : await estimateDepth(s.file.bitmap, progress);
-    if (my === ticket) store.set({ depth, busy: undefined });
-  } catch (e) {
-    if (my === ticket) store.set({ busy: undefined, error: `Couldn't work out depth: ${message(e)}` });
-  }
-}
-
-async function runLayers(s: AppState) {
-  const my = ++ticket;
-  if (!s.file || !s.depth) return;
-  try {
-    const { bitmap } = s.file;
+createPipeline(store, {
+  async depth(s, progress): Promise<DepthMap> {
+    const { width: w, height: h } = s.file!.bitmap;
+    return s.userDepth ? loadUserDepth(s.userDepth, w, h, s.userDepthInvert) : estimateDepth(s.file!.bitmap, progress);
+  },
+  async layers(s, progress) {
+    const { bitmap } = s.file!;
     const c = new OffscreenCanvas(bitmap.width, bitmap.height);
     const ctx = c.getContext('2d')!;
     ctx.drawImage(bitmap, 0, 0);
-    const layers = await buildLayerSet(ctx.getImageData(0, 0, bitmap.width, bitmap.height), s.depth, s.split, progress);
-    if (my !== ticket) return;
-    store.set({ layers, busy: undefined });
-  } catch (e) {
-    if (my === ticket) store.set({ busy: undefined, error: `Couldn't fill hidden areas: ${message(e)}` });
-  }
-}
+    return buildLayerSet(ctx.getImageData(0, 0, bitmap.width, bitmap.height), s.depth!, s.split, progress);
+  },
+});
 
 async function checkExport(s: AppState) {
   const { w, h } = ASPECTS[s.aspect];
@@ -70,8 +51,6 @@ async function checkExport(s: AppState) {
 }
 
 store.subscribe((s, prev) => {
-  if (needsDepth(prev, s)) { if (s.file) void runDepth(s); }
-  else if (needsRelayer(prev, s)) void runLayers(s);
   if (prev.layers !== s.layers) preview.setLayers(s.layers);
   if (prev.aspect !== s.aspect || prev.fps !== s.fps) void checkExport(s);
   render(s, prev);

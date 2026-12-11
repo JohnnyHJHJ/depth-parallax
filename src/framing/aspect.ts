@@ -46,3 +46,14 @@ export function overscanFor(m: MotionSettings, aspect: number): number {
   }
   return hi;
 }
+
+/** Most extra zoom a hand-placed start/end move may need; beyond this the photo would go soft. */
+export const MAX_EDIT_OVERSCAN = 1.8;
+
+/** True when the move can be shown without revealing the photo's edges at ≤ MAX_EDIT_OVERSCAN zoom. */
+export function withinOverscanBudget(m: MotionSettings, aspect: number): boolean {
+  for (let i = 0; i <= 120; i++) {
+    if (reachRatio(poseAt(m, i / 120), m.focusDepth, m.depthIntensity, aspect, MAX_EDIT_OVERSCAN) > 0.99) return false;
+  }
+  return true;
+}

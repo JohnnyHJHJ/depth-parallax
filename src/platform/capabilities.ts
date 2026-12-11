@@ -13,17 +13,25 @@ export function detectEnv(): Env {
   return { isIOS, deviceMemory: nav.deviceMemory };
 }
 
-let webgpu: Promise<boolean> | undefined;
-export function hasWebGPU(): Promise<boolean> {
-  webgpu ??= (async () => {
+type Adapter = { features: { has(f: string): boolean } };
+let adapter: Promise<Adapter | null> | undefined;
+function getAdapter(): Promise<Adapter | null> {
+  adapter ??= (async () => {
     try {
-      const gpu = (navigator as Navigator & { gpu?: { requestAdapter(): Promise<unknown> } }).gpu;
-      return !!gpu && !!(await gpu.requestAdapter());
+      const gpu = (navigator as Navigator & { gpu?: { requestAdapter(): Promise<Adapter | null> } }).gpu;
+      return gpu ? await gpu.requestAdapter() : null;
     } catch {
-      return false;
+      return null;
     }
   })();
-  return webgpu;
+  return adapter;
+}
+export async function hasWebGPU(): Promise<boolean> {
+  return !!(await getAdapter());
+}
+/** fp16 models need the shader-f16 feature; many Intel/Android adapters lack it. */
+export async function webgpuHasF16(): Promise<boolean> {
+  return !!(await getAdapter())?.features.has('shader-f16');
 }
 
 /** H.264 codec strings tried in order: High, Main, Baseline (all level 5.2 / 6.2 for 1080p60). */

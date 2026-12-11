@@ -38,3 +38,26 @@ test('window frustum shifts opposite to camera offset', () => {
   expect(f.left).toBeCloseTo((-2 - 0.5) * 0.1 / 4);
   expect(f.right).toBeCloseTo((2 - 0.5) * 0.1 / 4);
 });
+
+import { screenToRest } from '../src/render/math';
+describe('screenToRest', () => {
+  const rest = { x: 0, y: 0, dolly: 0, yaw: 0, pitch: 0 };
+  test('at rest every depth maps straight through', () => {
+    for (const z of [0, 0.5, -1]) {
+      const [x, y] = screenToRest(rest, 0.3, -0.2, z, 1);
+      expect(x).toBeCloseTo(0.3); expect(y).toBeCloseTo(-0.2);
+    }
+  });
+  test('overscan shrinks the visible area', () => {
+    const [x, y] = screenToRest(rest, 0.4, 0.2, 0, 2);
+    expect(x).toBeCloseTo(0.2); expect(y).toBeCloseTo(0.1);
+  });
+  test('when the camera moves, near and far surfaces land on different photo points', () => {
+    const moved = { ...rest, x: 0.1 };
+    const [nearX] = screenToRest(moved, 0, 0, 0.8, 1);
+    const [farX] = screenToRest(moved, 0, 0, -0.8, 1);
+    const [focusX] = screenToRest(moved, 0, 0, 0, 1);
+    expect(focusX).toBeCloseTo(0);
+    expect(Math.abs(nearX - farX)).toBeGreaterThan(0.05);
+  });
+});

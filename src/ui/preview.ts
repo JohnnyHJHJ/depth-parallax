@@ -2,7 +2,9 @@ import type { Store, AppState } from '../state';
 import { POSE_LIMITS } from '../state';
 import type { CameraPose, LayerSet } from '../types';
 import { ParallaxRenderer } from '../render/renderer';
-import { ASPECTS, coverCrop, overscanFor } from '../framing/aspect';
+import { screenToRest, zForDepth } from '../render/math';
+import { ASPECTS, coverCrop, overscanFor, withinOverscanBudget } from '../framing/aspect';
+import type { MotionSettings } from '../types';
 import { poseAt } from '../camera/tracks';
 import { segmented } from './controls';
 
@@ -75,14 +77,26 @@ export function createPreview(store: Store): Preview {
   }
   requestAnimationFrame(tick);
 
-  /** Frame position (0..1) → working-image pixel, at rest. */
+  /** Frame position (0..1) → working-image pixel under the pose on screen now (follows parallax via depth). */
   function frameToImage(u: number, v: number) {
     const s = store.get();
-    if (!layers) return undefined;
+    if (!layers || !s.depth) return undefined;
     const { w, h } = ASPECTS[s.aspect];
+    const a = w / h;
     const c = coverCrop(layers.width, layers.height, w, h, s.framing.pan, s.framing.zoom);
-    const uu = 0.5 + (u - 0.5) / overscan, vv = 0.5 + (v - 0.5) / overscan;
-    return { x: Math.min(layers.width - 1, Math.max(0, Math.floor(c.sx + uu * c.sw))), y: Math.min(layers.height - 1, Math.max(0, Math.floor(c.sy + vv * c.sh))) };
+    const pose = currentPose(s, performance.now());
+    const sx = (u - 0.5) * 2 * a, sy = (0.5 - v) * 2;
+    const toPixel = (x: number, y: number) => ({
+      x: Math.min(layers!.width - 1, Math.max(0, Math.floor(c.sx + (x / (2 * a) + 0.5) * c.sw))),
+      y: Math.min(layers!.height - 1, Math.max(0, Math.floor(c.sy + (0.5 - y / 2) * c.sh))),
+    });
+    // Fixed-point: the surface hit depends on its own depth. Start at the focus plane (which never moves).
+    let p = toPixel(...screenToRest(pose, sx, sy, 0, overscan));
+    for (let i = 0; i < 4; i++) {
+      const z = zForDepth(s.depth.data[p.y * s.depth.width + p.x], s.motion.focusDepth, s.motion.depthIntensity);
+      p = toPixel(...screenToRest(pose, sx, sy, z, overscan));
+    }
+    return p;
   }
 
   function placeMark() {
@@ -141,6 +155,15 @@ export function createPreview(store: Store): Preview {
   let downAt = { x: 0, y: 0, time: 0, moved: false };
   let pinchDist = 0;
 
+  /** Apply a hand-placed camera change only if it keeps the photo's edges out of frame at a modest zoom. */
+  function setEditedPose(m: MotionSettings) {
+    const s = store.get();
+    const { w, h } = ASPECTS[s.aspect];
+    const ok = withinOverscanBudget(m, w / h) || overscanFor(m, w / h) <= overscanFor(s.motion, w / h);
+    if (ok) store.set({ motion: m, playing: false });
+    else hint.textContent = 'That would show past the edge of the photo.';
+  }
+
   function nudge(dx: number, dy: number, shift: boolean) {
     const s = store.get();
     const fw = frame.clientWidth, fh = frame.clientHeight;
@@ -154,7 +177,7 @@ export function createPreview(store: Store): Preview {
         p.x = clamp(p.x - (dx / fh) * 0.5, POSE_LIMITS.x);
         p.y = clamp(p.y + (dy / fh) * 0.5, POSE_LIMITS.y);
       }
-      store.set({ motion: { ...s.motion, [key]: p }, playing: false });
+      setEditedPose({ ...s.motion, [key]: p });
     } else {
       const f = s.framing;
       store.set({ framing: { zoom: f.zoom, pan: { x: clamp(f.pan.x - (2 * dx) / fw, [-1, 1]), y: clamp(f.pan.y - (2 * dy) / fh, [-1, 1]) } } });
@@ -165,7 +188,7 @@ export function createPreview(store: Store): Preview {
     if (s.motion.mode === 'startEnd') {
       const key = s.editing;
       const p = { ...s.motion[key], dolly: clamp(s.motion[key].dolly + Math.log(factor) * 0.5, POSE_LIMITS.dolly) };
-      store.set({ motion: { ...s.motion, [key]: p }, playing: false });
+      setEditedPose({ ...s.motion, [key]: p });
     } else {
       store.set({ framing: { ...s.framing, zoom: clamp(s.framing.zoom * factor, [1, 3]) } });
     }
@@ -210,6 +233,7 @@ export function createPreview(store: Store): Preview {
     setLayers(ls) {
       layers = ls;
       if (ls) renderer.setLayers(ls);
+      canvas.style.visibility = ls ? '' : 'hidden'; // don't leave the previous photo up while a new one processes
       buildDebugSource(store.get());
       layout();
     },

@@ -55,20 +55,25 @@ export function renderCameraPosition(pose: CameraPose): V3 {
  * (1 = exactly the crop edge at rest). Checks the window edges at the nearest and farthest layer depths.
  */
 export function reachRatio(pose: CameraPose, focus: number, intensity: number, aspect: number, overscan: number): number {
-  const p = renderCameraPosition(pose);
-  const scale = (1 - pose.dolly) / overscan;
   const zs = [0, zForDepth(1, focus, intensity), zForDepth(0, focus, intensity)];
   let worst = 0;
   for (const z of zs) {
-    const t = (p[2] - z) / p[2];
-    for (const [axis, half] of [[0, aspect], [1, 1]] as const) {
-      for (const sign of [-1, 1]) {
-        const edge = sign * half * scale;
-        const world = p[axis] + (edge - p[axis]) * t;
-        const u = (world * BASE_DIST) / (BASE_DIST - z);
-        worst = Math.max(worst, Math.abs(u) / half);
-      }
+    for (const sx of [-aspect, aspect]) for (const sy of [-1, 1]) {
+      const [x, y] = screenToRest(pose, sx, sy, z, overscan);
+      worst = Math.max(worst, Math.abs(x) / aspect, Math.abs(y));
     }
   }
   return worst;
+}
+
+/**
+ * Where a frame point (x in -aspect..aspect, y in -1..1, y up) lands in the at-rest crop, for a surface at
+ * height z seen from this pose. At rest this is the identity (divided by overscan).
+ */
+export function screenToRest(pose: CameraPose, sx: number, sy: number, z: number, overscan: number): [number, number] {
+  const p = renderCameraPosition(pose);
+  const scale = (1 - pose.dolly) / overscan;
+  const t = (p[2] - z) / p[2];
+  const back = (axis: 0 | 1, s: number) => ((p[axis] + (s * scale - p[axis]) * t) * BASE_DIST) / (BASE_DIST - z);
+  return [back(0, sx), back(1, sy)];
 }

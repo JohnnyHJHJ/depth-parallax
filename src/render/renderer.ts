@@ -95,6 +95,7 @@ export class ParallaxRenderer {
   dispose(): void {
     this.clearLayers();
     this.gl.dispose();
+    this.gl.forceContextLoss(); // dispose() alone keeps the context alive; browsers cap live contexts
   }
 
   private clearLayers(): void {
