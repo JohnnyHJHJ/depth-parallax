@@ -1,6 +1,7 @@
 // Dev-only debug page: /debug.html?img=/test-photos/img100.jpg[&wasm]
 import { estimateDepth, depthConfig } from './depth/estimate';
 import { splitLayers } from './layers/split';
+import { buildLayerSet } from './layers/build';
 import { chooseWorkingSize, detectEnv } from './platform/capabilities';
 import type { DepthMap } from './types';
 
@@ -34,6 +35,14 @@ async function main() {
   const split = splitLayers(depth, { count: 'auto', splitDepth: null });
   log(`layers: ${split.alphas.length}, thresholds ${split.thresholds.map(t => t.toFixed(3)).join(', ')}`);
   split.alphas.slice(1).forEach((a, i) => showGray({ width: w, height: h, data: a }, `alpha ${i + 1}`));
+  const ctx2 = c.getContext('2d')!;
+  const t1 = performance.now();
+  const ls = await buildLayerSet(ctx2.getImageData(0, 0, w, h), depth, { count: 'auto', splitDepth: null }, () => {});
+  log(`layer build ${(performance.now() - t1).toFixed(0)} ms`);
+  for (const l of ls.layers) {
+    const lc = document.createElement('canvas'); lc.width = w; lc.height = h;
+    lc.getContext('2d')!.putImageData(l.image, 0, 0); out.append(lc);
+  }
   (window as unknown as { __done: boolean }).__done = true;
 }
 main().catch(e => { log('ERROR ' + (e?.stack ?? e)); (window as unknown as { __done: boolean }).__done = true; });
