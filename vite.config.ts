@@ -1,6 +1,11 @@
 import { defineConfig, type Plugin } from 'vitest/config';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { resolve, dirname } from 'node:path';
+import { createRequire } from 'node:module';
+
+// The ONNX Runtime build that Transformers.js itself uses (nested or hoisted), so its wasm can be self-hosted.
+const require = createRequire(import.meta.url);
+const tfOrtDist = dirname(require.resolve('onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm', { paths: [dirname(require.resolve('@huggingface/transformers'))] }));
 
 /** Dev-only: POST /__shot?name=x.png with a PNG body saves it to .superpowers/shots for inspection. */
 function devShots(): Plugin {
@@ -25,6 +30,7 @@ function devShots(): Plugin {
 
 export default defineConfig({
   plugins: [devShots()],
+  resolve: { alias: { 'tf-ort-dist': tfOrtDist } },
   test: { globals: true, environment: 'node', include: ['tests/**/*.test.ts'] },
   worker: { format: 'es' },
   optimizeDeps: { exclude: ['onnxruntime-web'] },

@@ -1,6 +1,9 @@
 import type { DepthMap } from '../types';
 import { hasWebGPU } from '../platform/capabilities';
 import { resampleGrid } from './resample';
+// Self-hosted runtime files, so Transformers.js never fetches code from a CDN.
+import ortWasm from 'tf-ort-dist/ort-wasm-simd-threaded.asyncify.wasm?url';
+import ortMjs from 'tf-ort-dist/ort-wasm-simd-threaded.asyncify.mjs?url';
 
 export type Progress = (p: { stage: string; fraction: number }) => void;
 
@@ -13,7 +16,9 @@ export const depthConfig = { forceWasm: false };
 
 async function getPipe(onProgress: Progress): Promise<DepthPipe> {
   pipePromise ??= (async () => {
-    const { pipeline } = await import('@huggingface/transformers');
+    const { pipeline, env } = await import('@huggingface/transformers');
+    const onnx = env.backends.onnx as { wasm?: { wasmPaths?: unknown } };
+    if (onnx.wasm) onnx.wasm.wasmPaths = { wasm: ortWasm, mjs: ortMjs };
     const gpu = !depthConfig.forceWasm && (await hasWebGPU());
     const files = new Map<string, { loaded: number; total: number }>();
     const pipe = await pipeline('depth-estimation', MODEL_ID, {

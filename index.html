@@ -2,11 +2,50 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
     <title>Depth Parallax</title>
   </head>
   <body>
-    <div id="app"></div>
+    <header class="bar">
+      <h1 class="brand">Depth Parallax</h1>
+      <label class="btn btn-quiet" id="open-label">
+        Open photo
+        <input type="file" id="file-input" accept="image/*,.heic,.heif" hidden />
+      </label>
+      <div class="bar-spacer"></div>
+      <button class="btn btn-primary" id="export-btn" type="button" disabled>Export MP4</button>
+    </header>
+    <div class="status" id="status" hidden>
+      <div class="status-fill" id="status-fill"></div>
+      <span id="status-text"></span>
+      <button class="link" id="status-cancel" type="button" hidden>Cancel</button>
+    </div>
+    <div class="banner" id="banner" role="alert" hidden>
+      <span id="banner-text"></span>
+      <button class="link" id="banner-close" type="button">Dismiss</button>
+    </div>
+    <main class="app">
+      <section class="stage" id="stage" aria-label="Preview">
+        <div class="frame" id="frame">
+          <canvas id="preview"></canvas>
+          <canvas id="overlay" hidden></canvas>
+          <div class="focus-mark" id="focus-mark" hidden></div>
+          <div class="corners" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        </div>
+        <div class="empty" id="empty">
+          <p class="empty-title">Drop a photo here</p>
+          <p class="empty-sub">or paste one, or <label class="link">choose a file<input type="file" id="file-input-2" accept="image/*,.heic,.heif" hidden /></label>. It never leaves this device.</p>
+        </div>
+        <div class="stage-tools" id="stage-tools" hidden>
+          <button class="chip" id="play-btn" type="button">Pause</button>
+          <div class="seg seg-small" id="drag-mode" hidden></div>
+          <div class="seg seg-small" id="debug-view"></div>
+        </div>
+        <p class="hint" id="stage-hint"></p>
+      </section>
+      <aside class="panel" id="panel"></aside>
+    </main>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
