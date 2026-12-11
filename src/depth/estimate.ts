@@ -18,7 +18,8 @@ async function getPipe(onProgress: Progress): Promise<DepthPipe> {
   pipePromise ??= (async () => {
     const { pipeline, env } = await import('@huggingface/transformers');
     const onnx = env.backends.onnx as { wasm?: { wasmPaths?: unknown } };
-    if (onnx.wasm) onnx.wasm.wasmPaths = { wasm: ortWasm, mjs: ortMjs };
+    // Production only: the dev server rewrites the .mjs glue, which breaks loading it from a URL.
+    if (import.meta.env.PROD && onnx.wasm) onnx.wasm.wasmPaths = { wasm: ortWasm, mjs: ortMjs };
     const gpu = !depthConfig.forceWasm && (await hasWebGPU());
     const files = new Map<string, { loaded: number; total: number }>();
     const pipe = await pipeline('depth-estimation', MODEL_ID, {
