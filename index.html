@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#1e222b" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Parallax" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="./icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <title>Depth Parallax</title>
+    <script type="module" crossorigin src="/depth-parallax/assets/index-EUMDClLw.js"></script>
+    <link rel="stylesheet" crossorigin href="/depth-parallax/assets/index-DLocPivX.css">
+  </head>
+  <body>
+    <header class="bar">
+      <h1 class="brand">Depth Parallax</h1>
+      <label class="btn btn-quiet" id="open-label">
+        Open photo
+        <input type="file" id="file-input" accept="image/*,.heic,.heif" hidden />
+      </label>
+      <div class="bar-spacer"></div>
+      <button class="btn btn-primary" id="export-btn" type="button" disabled>Export MP4</button>
+    </header>
+    <div class="status" id="status" hidden>
+      <div class="status-fill" id="status-fill"></div>
+      <span id="status-text"></span>
+      <button class="link" id="status-cancel" type="button" hidden>Cancel</button>
+    </div>
+    <div class="ready" id="ready" hidden>
+      <span>Your clip is ready.</span>
+      <button class="btn btn-primary" id="ready-share" type="button" hidden>Save or share</button>
+      <a class="btn btn-quiet" id="ready-download">Download</a>
+      <button class="link" id="ready-close" type="button">Close</button>
+    </div>
+    <div class="banner" id="banner" role="alert" hidden>
+      <span id="banner-text"></span>
+      <button class="link" id="banner-close" type="button">Dismiss</button>
+    </div>
+    <main class="app">
+      <section class="stage" id="stage" aria-label="Preview">
+        <div class="frame" id="frame">
+          <canvas id="preview"></canvas>
+          <canvas id="overlay" hidden></canvas>
+          <div class="focus-mark" id="focus-mark" hidden></div>
+          <div class="corners" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        </div>
+        <div class="empty" id="empty">
+          <p class="empty-title">Drop a photo here</p>
+          <p class="empty-sub">or paste one, or <label class="link">choose a file<input type="file" id="file-input-2" accept="image/*,.heic,.heif" hidden /></label>. It never leaves this device.</p>
+        </div>
+        <div class="stage-tools" id="stage-tools" hidden>
+          <button class="chip" id="play-btn" type="button">Pause</button>
+          <div class="seg seg-small" id="drag-mode" hidden></div>
+          <div class="seg seg-small" id="debug-view"></div>
+        </div>
+        <p class="hint" id="stage-hint"></p>
+      </section>
+      <aside class="panel" id="panel"></aside>
+    </main>
+  </body>
+</html>
