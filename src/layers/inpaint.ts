@@ -3,6 +3,7 @@ import { withFallback } from '../platform/fallback';
 
 const MODEL_URL = `${import.meta.env.BASE_URL}models/migan.onnx`;
 const CACHE = 'depth-parallax-models-v1';
+const MODEL_BYTES = 28_079_181;
 
 /** MI-GAN pipeline v2 mask convention: 255 = keep, 0 = fill. */
 export const MASK_KEEP = 255;
@@ -16,7 +17,8 @@ async function fetchModel(onProgress?: (f: number) => void): Promise<Uint8Array>
   if (hit) return new Uint8Array(await hit.arrayBuffer());
   const res = await fetch(MODEL_URL);
   if (!res.ok || !res.body) throw new Error(`Couldn't download the gap-filling model (${res.status}).`);
-  const total = Number(res.headers.get('content-length')) || 0;
+  // A compressed response's content-length counts compressed bytes; we count unpacked ones.
+  const total = res.headers.get('content-encoding') ? MODEL_BYTES : Number(res.headers.get('content-length')) || MODEL_BYTES;
   const reader = res.body.getReader();
   const chunks: Uint8Array[] = [];
   let loaded = 0;
@@ -25,7 +27,7 @@ async function fetchModel(onProgress?: (f: number) => void): Promise<Uint8Array>
     if (done) break;
     chunks.push(value);
     loaded += value.length;
-    if (total) onProgress?.(loaded / total);
+    onProgress?.(Math.min(1, loaded / total));
   }
   const buf = new Uint8Array(loaded);
   let o = 0;
