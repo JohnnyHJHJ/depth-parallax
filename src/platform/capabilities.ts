@@ -25,3 +25,26 @@ export function hasWebGPU(): Promise<boolean> {
   })();
   return webgpu;
 }
+
+/** H.264 codec strings tried in order: High, Main, Baseline (all level 5.2 / 6.2 for 1080p60). */
+export const H264_CODECS = ['avc1.640034', 'avc1.4d0034', 'avc1.42003e'];
+
+/** First H.264 codec the browser can encode at this size, or null (export must then be disabled). */
+export async function pickH264Codec(
+  w: number, h: number, fps: number, isSupported: (cfg: VideoEncoderConfig) => Promise<boolean>,
+): Promise<string | null> {
+  for (const codec of H264_CODECS) {
+    try {
+      if (await isSupported({ codec, width: w, height: h, framerate: fps, bitrate: 8_000_000 })) return codec;
+    } catch {
+      // treat as unsupported
+    }
+  }
+  return null;
+}
+
+/** Real browser support check for pickH264Codec. */
+export async function browserSupportsEncoder(cfg: VideoEncoderConfig): Promise<boolean> {
+  if (typeof VideoEncoder === 'undefined') return false;
+  return !!(await VideoEncoder.isConfigSupported(cfg)).supported;
+}

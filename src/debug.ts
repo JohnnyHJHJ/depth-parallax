@@ -6,6 +6,7 @@ import { ParallaxRenderer } from './render/renderer';
 import { poseAt, DEFAULT_MOTION } from './camera/tracks';
 import { overscanFor, ASPECTS } from './framing/aspect';
 import type { AspectId, PresetId } from './types';
+import { exportMp4 } from './export/encode';
 import { chooseWorkingSize, detectEnv } from './platform/capabilities';
 import type { DepthMap } from './types';
 
@@ -76,6 +77,13 @@ async function main() {
     cc.getContext('2d')!.drawImage(pc, 0, 0);
     const blob = await new Promise<Blob>(r => cc.toBlob(b => r(b!), 'image/png'));
     await fetch(`/__shot?name=${encodeURIComponent(name)}`, { method: 'POST', body: blob });
+  };
+  (dbg as unknown as { __export: (fps: 30 | 60, dur: number) => Promise<string> }).__export = async (fps: 30 | 60, dur: number) => {
+    const t = performance.now();
+    const blob = await exportMp4({ layers: ls, framing: { pan: { x: 0, y: 0 }, zoom: 1 }, motion: { ...motion, durationSec: dur }, aspect, fps, onProgress: () => {}, signal: new AbortController().signal });
+    const name = `export_${aspect.replace(':', 'x')}_${fps}.mp4`;
+    await fetch(`/__shot?name=${name}`, { method: 'POST', body: blob });
+    return `${name} ${blob.size} bytes in ${(performance.now() - t).toFixed(0)} ms`;
   };
   if (q.has('grid')) { (dbg as unknown as { __grid: (ts: number[]) => void }).__grid(q.get('grid')!.split(',').map(Number)); dbg.__done = true; return; }
   if (!q.has('still')) {
